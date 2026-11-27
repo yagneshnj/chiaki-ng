@@ -128,7 +128,9 @@ static QSet<QPair<uint16_t, uint16_t>> chiaki_steam_virtual_controller_ids({
 
 static ControllerManager *instance = nullptr;
 
-#define UPDATE_INTERVAL_MS 4
+// SDL reads controller input when its events are pumped, so this interval adds
+// up to one interval of input latency. Keep it below the DualSense report period.
+#define UPDATE_INTERVAL_MS 1
 #define MOVE_CHECK_MS 1000
 
 ControllerManager *ControllerManager::GetInstance()
@@ -154,6 +156,9 @@ ControllerManager::ControllerManager(QObject *parent)
 		return;
 
 	auto timer = new QTimer(this);
+	// A coarse timer may fire up to 5% late, and on Windows a coarse timer can fall back
+	// to window-message timers, which cannot fire faster than every 10 ms
+	timer->setTimerType(Qt::PreciseTimer);
 	connect(timer, &QTimer::timeout, this, &ControllerManager::HandleEvents);
 	timer->start(UPDATE_INTERVAL_MS);
 	auto move_timer = new QTimer(this);
