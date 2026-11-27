@@ -68,6 +68,7 @@ class DualSenseBtHaptics : public QObject
 		bool SendReport(const uint8_t *samples, size_t size);
 		bool WriteReport(const uint8_t *data, size_t size, QString *error);
 		void WaitUntil(std::unique_lock<std::mutex> &lk, std::chrono::steady_clock::time_point t);
+		void WaitForFullReport(std::unique_lock<std::mutex> &lk, std::chrono::steady_clock::time_point deadline);
 #ifdef _WIN32
 		void WinOpen(const QString &hid_path);
 		void WinClose();

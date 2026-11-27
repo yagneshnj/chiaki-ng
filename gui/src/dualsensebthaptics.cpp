@@ -226,7 +226,7 @@ void DualSenseBtHaptics::SenderLoop()
 		// effect. If the rest is only a few ms away on the network, wait for it instead.
 		if(queue.size() < report_bytes && grace.count() > 0)
 		{
-			cond.wait_until(lk, clock::now() + grace, [&] { return stop || queue.size() >= report_bytes; });
+			WaitForFullReport(lk, clock::now() + grace);
 			if(stop)
 				break;
 		}
@@ -287,6 +287,32 @@ void DualSenseBtHaptics::WaitUntil(std::unique_lock<std::mutex> &lk, std::chrono
 	}
 #endif
 	cond.wait_until(lk, t, [&] { return stop; });
+}
+
+void DualSenseBtHaptics::WaitForFullReport(std::unique_lock<std::mutex> &lk, std::chrono::steady_clock::time_point deadline)
+{
+	using clock = std::chrono::steady_clock;
+#ifdef _WIN32
+	// A timed condition wait ends on a scheduler tick. Windows 11 can drop the process
+	// back to 15.6 ms ticks when its window is minimized or covered, which would turn
+	// a 3 ms grace into a late report. Poll in 0.5 ms steps on the high-resolution timer.
+	if(win_timer)
+	{
+		while(!stop && queue.size() < report_bytes && clock::now() < deadline)
+		{
+			lk.unlock();
+			LARGE_INTEGER due;
+			due.QuadPart = -5000; // 0.5 ms, relative, in 100 ns units
+			if(SetWaitableTimer((HANDLE)win_timer, &due, 0, nullptr, nullptr, FALSE))
+				WaitForSingleObject((HANDLE)win_timer, INFINITE);
+			else
+				std::this_thread::yield();
+			lk.lock();
+		}
+		return;
+	}
+#endif
+	cond.wait_until(lk, deadline, [&] { return stop || queue.size() >= report_bytes; });
 }
 
 bool DualSenseBtHaptics::SendReport(const uint8_t *samples, size_t size)
